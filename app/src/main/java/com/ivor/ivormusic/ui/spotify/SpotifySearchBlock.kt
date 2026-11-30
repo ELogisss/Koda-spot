@@ -37,7 +37,7 @@ import com.ivor.ivormusic.data.spotify.SpotifyWebApi
  */
 @Composable
 fun LazyListScope.SpotifySearchBlock(
-    slot: SpotifyBlockSlot,
+    slot: String,
     query: String,
     kind: SpotifySearchKind,
 ) {
@@ -46,8 +46,8 @@ fun LazyListScope.SpotifySearchBlock(
     val playbackMode by playbackModeStore.mode.collectAsState()
 
     val shouldDraw = when {
-        slot == SpotifyBlockSlot.TOP && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
-        slot == SpotifyBlockSlot.BOTTOM && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
+        slot == "TOP" && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
+        slot == "BOTTOM" && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
         else -> false
     }
     if (!shouldDraw) return
@@ -126,6 +126,7 @@ fun LazyListScope.SpotifySearchBlock(
     }
 
     spotifySearchSection(
+        slot = slot,
         state = spotifySearchState,
         kind = kind,
         onPlay = { uri ->

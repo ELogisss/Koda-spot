@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,10 +53,15 @@ import com.ivor.ivormusic.data.spotify.spotifyTrackId
  * the mark is a link to `open.spotify.com`, and it sits beside the artwork,
  * never on top of it.
  *
+ * [slot] is included in every key so that TOP and BOTTOM blocks never collide
+ * when both are composed in the same LazyColumn (only one draws at a time, but
+ * Compose keys must still be unique across the whole column).
+ *
  * The block is emitted into the caller's `LazyListScope` so it scrolls with
  * the results it belongs to.
  */
 fun LazyListScope.spotifySearchSection(
+    slot: String,
     state: SpotifySearchState,
     kind: SpotifySearchKind,
     onPlay: (String) -> Unit,
@@ -68,7 +74,7 @@ fun LazyListScope.spotifySearchSection(
         SpotifySearchKind.PLAYLISTS -> state.playlists.size
     }
 
-    item(key = "spotify-header-$kind") {
+    item(key = "spotify-header-$slot-$kind") {
         SpotifySectionHeader(
             title = stringResource(R.string.spotify_source_title),
             count = items.takeIf { it > 0 },
@@ -77,15 +83,15 @@ fun LazyListScope.spotifySearchSection(
     }
 
     when {
-        state.loading && items == 0 -> item(key = "spotify-loading-$kind") {
+        state.loading && items == 0 -> item(key = "spotify-loading-$slot-$kind") {
             SpotifyLoadingRow()
         }
 
-        state.failure != null && items == 0 -> item(key = "spotify-error-$kind") {
+        state.failure != null && items == 0 -> item(key = "spotify-error-$slot-$kind") {
             SpotifyFailureRow(failure = state.failure)
         }
 
-        items == 0 && state.query.isNotBlank() -> item(key = "spotify-empty-$kind") {
+        items == 0 && state.query.isNotBlank() -> item(key = "spotify-empty-$slot-$kind") {
             Text(
                 stringResource(R.string.spotify_search_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -96,7 +102,7 @@ fun LazyListScope.spotifySearchSection(
     }
 
     when (kind) {
-        SpotifySearchKind.TRACKS -> itemsIndexedStable("track", state.tracks) { song ->
+        SpotifySearchKind.TRACKS -> items(state.tracks, key = { song -> "spotify-track-$slot-${song.id}" }) { song ->
             SpotifyTrackRow(
                 song = song,
                 onPlay = { onPlay(song.id) },
@@ -104,7 +110,7 @@ fun LazyListScope.spotifySearchSection(
             )
         }
 
-        SpotifySearchKind.ALBUMS -> itemsIndexedStable("album", state.albums) { album ->
+        SpotifySearchKind.ALBUMS -> items(state.albums, key = { album -> "spotify-album-$slot-${album.id}" }) { album ->
             SpotifyAlbumRow(
                 album = album,
                 onPlay = { onPlay(album.uri) },
@@ -112,7 +118,7 @@ fun LazyListScope.spotifySearchSection(
             )
         }
 
-        SpotifySearchKind.PLAYLISTS -> itemsIndexedStable("playlist", state.playlists) { playlist ->
+        SpotifySearchKind.PLAYLISTS -> items(state.playlists, key = { playlist -> "spotify-playlist-$slot-${playlist.id}" }) { playlist ->
             SpotifyPlaylistRow(
                 playlist = playlist,
                 onPlay = { onPlay(playlist.uri) },
@@ -122,7 +128,7 @@ fun LazyListScope.spotifySearchSection(
     }
 
     if (items > 0 && !state.exhausted) {
-        item(key = "spotify-more-$kind") {
+        item(key = "spotify-more-$slot-$kind") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (state.loadingMore) {
                     LoadingIndicator(Modifier.padding(16.dp).size(24.dp))
@@ -137,15 +143,6 @@ fun LazyListScope.spotifySearchSection(
 }
 
 /** A `forEachIndexed` that emits lazy items without the generic shadowing trap. */
-private inline fun <T> LazyListScope.itemsIndexedStable(
-    keyPrefix: String,
-    items: List<T>,
-    crossinline content: @Composable (T) -> Unit,
-) {
-    items.forEachIndexed { index, item ->
-        item(key = "spotify-$keyPrefix-$index-${item.hashCode()}") { content(item) }
-    }
-}
 
 @Composable
 internal fun SpotifySectionHeader(
@@ -371,6 +368,24 @@ internal fun SpotifyApiFailure?.messageRes(): Int = when (this) {
     SpotifyApiFailure.SERVER -> R.string.spotify_api_server
     SpotifyApiFailure.NETWORK -> R.string.spotify_api_network
     null, SpotifyApiFailure.UNKNOWN -> R.string.spotify_api_unknown
+}
+
+/** A sub-header row: Spotify mark plus a title, used by both search and library sections. */
+@Composable
+internal fun SpotifySubHeader(title: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SpotifyMark(Modifier.size(16.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 private fun durationText(ms: Long): String {

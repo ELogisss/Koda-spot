@@ -1,9 +1,13 @@
 package com.ivor.ivormusic.ui.spotify
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -11,56 +15,50 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.spotify.SpotifyApiException
 import com.ivor.ivormusic.data.spotify.SpotifyApiFailure
 import com.ivor.ivormusic.data.spotify.SpotifyAuth
-import com.ivor.ivormusic.data.spotify.SpotifyBackend
-import com.ivor.ivormusic.data.spotify.SpotifyCommand
 import com.ivor.ivormusic.data.spotify.SpotifyLibraryState
-import com.ivor.ivormusic.data.spotify.SpotifyPlaylistItem
 import com.ivor.ivormusic.data.spotify.SpotifyPlaybackMode
 import com.ivor.ivormusic.data.spotify.SpotifyPlaybackModeStore
+import com.ivor.ivormusic.data.spotify.SpotifyPlaylistItem
 import com.ivor.ivormusic.data.spotify.SpotifyWebApi
 
-/**
- * Bloque de biblioteca de Spotify para una pantalla de Koda.
- *
- * Lee el [SpotifyPlaybackMode] internamente y solo dibuja cuando el [slot]
- * coincide con el modo activo: TOP para spotify_preferred, BOTTOM para
- * youtube_music. Encapsula estado, efectos y dibujo; la pantalla solo pasa
- * el slot, sin lambdas.
- *
- * Cuando el usuario toca "Liked songs", el bloque gestiona internamente la
- * pantalla de canciones guardadas paginada, sin que la pantalla de Koda
- * necesite conocer su estado.
- */
 @Composable
 fun LazyListScope.SpotifyLibraryBlock(
-    slot: SpotifyBlockSlot,
+    slot: String,
+    onRetry: () -> Unit = {},
+    onOpenPlaylist: (SpotifyPlaylistItem) -> Unit = {},
+    onOpen: (String) -> Unit = {},
+    onPlay: (String) -> Unit = {},
 ) {
-    val context: Context = androidx.compose.ui.platform.LocalContext.current
+    val context: Context = LocalContext.current
     val playbackModeStore = SpotifyPlaybackModeStore(context)
-    val playbackMode by playbackModeStore.mode.collectAsState()
+    val playbackMode = playbackModeStore.mode.collectAsState().value
 
     val shouldDraw = when {
-        slot == SpotifyBlockSlot.TOP && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
-        slot == SpotifyBlockSlot.BOTTOM && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
+        slot == "TOP" && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
+        slot == "BOTTOM" && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
         else -> false
     }
     if (!shouldDraw) return
 
     val spotifyAuth = remember { SpotifyAuth.get(context) }
-    val spotifyState by spotifyAuth.state.collectAsState()
+    val spotifyState = spotifyAuth.state.collectAsState().value
     val spotifyApi = remember { SpotifyWebApi.get(context) }
     var spotifyLibraryState by remember { mutableStateOf(SpotifyLibraryState()) }
     var spotifyLibraryLoaded by remember { mutableStateOf(false) }
     var spotifyLibraryRetry by mutableIntStateOf(0)
     var showLikedSongs by remember { mutableStateOf(false) }
-    val spotifyScope = rememberCoroutineScope()
 
     LaunchedEffect(spotifyState.connected, spotifyLibraryRetry) {
         if (!spotifyState.connected) {
@@ -89,35 +87,62 @@ fun LazyListScope.SpotifyLibraryBlock(
 
     if (showLikedSongs) {
         SpotifyLikedSongsScreen(
+            slot = slot,
             onClose = { showLikedSongs = false },
         )
         return
     }
 
-    spotifyLibrarySection(
-        state = spotifyLibraryState,
-        onPlay = { uri ->
-            spotifyScope.launch {
-                SpotifyBackend.get(context).connect()
-                SpotifyBackend.get(context).execute(SpotifyCommand.Play(uri))
-            }
-        },
-        onOpen = { uri ->
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            )
-        },
-        onOpenPlaylist = { playlist ->
-            val uri = playlist.uri
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            )
-        },
-        onOpenLikedSongs = { showLikedSongs = true },
-        onRetry = {
-            spotifyLibraryLoaded = false
-            spotifyLibraryState = SpotifyLibraryState(loading = true)
-            spotifyLibraryRetry++
-        },
+    SpotifySectionHeader(
+        title = stringResource(R.string.spotify_library_title),
+        count = (spotifyLibraryState.tracks.size + spotifyLibraryState.playlists.size).takeIf { it > 0 },
+        showQueueNote = true,
     )
+
+    when {
+        spotifyLibraryState.loading && spotifyLibraryState.tracks.isEmpty() && spotifyLibraryState.playlists.isEmpty() ->
+            SpotifyLoadingRow()
+
+        spotifyLibraryState.failure != null && spotifyLibraryState.tracks.isEmpty() && spotifyLibraryState.playlists.isEmpty() ->
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                SpotifyFailureRow(spotifyLibraryState.failure)
+                OutlinedButton(onClick = onRetry) {
+                    Text(stringResource(R.string.spotify_retry))
+                }
+            }
+
+        spotifyLibraryState.tracks.isEmpty() && spotifyLibraryState.playlists.isEmpty() ->
+            Text(
+                stringResource(R.string.spotify_library_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+    }
+
+    if (spotifyLibraryState.tracks.isNotEmpty()) {
+        SpotifyLikedSongsCard(
+            trackCount = spotifyLibraryState.tracks.size,
+            onClick = { showLikedSongs = true },
+        )
+    }
+
+    if (spotifyLibraryState.playlists.isNotEmpty()) {
+        SpotifySubHeader(stringResource(R.string.spotify_playlists))
+        Text(
+            stringResource(R.string.spotify_playlists_followed_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+        )
+        items(spotifyLibraryState.playlists, key = { playlist -> "spotify-library-playlist-$slot-${playlist.uri}" }) { playlist ->
+            SpotifyPlaylistRow(
+                playlist = playlist,
+                onPlay = {
+                    if (playlist.owned) onOpenPlaylist(playlist) else onPlay(playlist.uri)
+                },
+                onOpen = { onOpen(playlist.webUrl) },
+            )
+        }
+    }
 }

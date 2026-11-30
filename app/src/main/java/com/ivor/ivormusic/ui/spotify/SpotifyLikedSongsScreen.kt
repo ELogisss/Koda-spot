@@ -2,7 +2,7 @@ package com.ivor.ivormusic.ui.spotify
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun SpotifyLikedSongsScreen(
+    slot: String,
     onClose: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -132,7 +133,7 @@ fun SpotifyLikedSongsScreen(
         LazyColumn(
             modifier = Modifier.weight(1f),
         ) {
-            itemsIndexed(songs) { index, song ->
+            items(songs, key = { song -> "spotify-liked-song-$slot-${song.id}" }) { song ->
                 SpotifyTrackRow(
                     song = song,
                     onPlay = {
