@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,20 +61,27 @@ import com.ivor.ivormusic.data.spotify.spotifyTrackId
  * the results it belongs to.
  */
 fun LazyListScope.spotifySearchSection(
-    slot: String,
+    slot: SpotifyBlockSlot,
     state: SpotifySearchState,
     kind: SpotifySearchKind,
     onPlay: (String) -> Unit,
     onOpen: (String) -> Unit,
     onLoadMore: () -> Unit,
 ) {
+    // Deduplicados por id antes de dibujar: la API de Spotify puede devolver
+    // el mismo elemento dos veces (p. ej. al solaparse páginas) y Compose no
+    // acepta claves repetidas dentro de un LazyColumn.
+    val tracks = state.tracks.distinctBy { it.id }
+    val albums = state.albums.distinctBy { it.id }
+    val playlists = state.playlists.distinctBy { it.id }
+
     val items = when (kind) {
-        SpotifySearchKind.TRACKS -> state.tracks.size
-        SpotifySearchKind.ALBUMS -> state.albums.size
-        SpotifySearchKind.PLAYLISTS -> state.playlists.size
+        SpotifySearchKind.TRACKS -> tracks.size
+        SpotifySearchKind.ALBUMS -> albums.size
+        SpotifySearchKind.PLAYLISTS -> playlists.size
     }
 
-    item(key = "spotify-header-$slot-$kind") {
+    item(key = "spotify-header-${slot.name}-$kind") {
         SpotifySectionHeader(
             title = stringResource(R.string.spotify_source_title),
             count = items.takeIf { it > 0 },
@@ -83,15 +90,15 @@ fun LazyListScope.spotifySearchSection(
     }
 
     when {
-        state.loading && items == 0 -> item(key = "spotify-loading-$slot-$kind") {
+        state.loading && items == 0 -> item(key = "spotify-loading-${slot.name}-$kind") {
             SpotifyLoadingRow()
         }
 
-        state.failure != null && items == 0 -> item(key = "spotify-error-$slot-$kind") {
+        state.failure != null && items == 0 -> item(key = "spotify-error-${slot.name}-$kind") {
             SpotifyFailureRow(failure = state.failure)
         }
 
-        items == 0 && state.query.isNotBlank() -> item(key = "spotify-empty-$slot-$kind") {
+        items == 0 && state.query.isNotBlank() -> item(key = "spotify-empty-${slot.name}-$kind") {
             Text(
                 stringResource(R.string.spotify_search_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -102,7 +109,9 @@ fun LazyListScope.spotifySearchSection(
     }
 
     when (kind) {
-        SpotifySearchKind.TRACKS -> items(state.tracks, key = { song -> "spotify-track-$slot-${song.id}" }) { song ->
+        SpotifySearchKind.TRACKS -> itemsIndexed(tracks, key = { index, song ->
+            "spotify-track-${slot.name}-${song.id}-$index"
+        }) { index, song ->
             SpotifyTrackRow(
                 song = song,
                 onPlay = { onPlay(song.id) },
@@ -110,7 +119,9 @@ fun LazyListScope.spotifySearchSection(
             )
         }
 
-        SpotifySearchKind.ALBUMS -> items(state.albums, key = { album -> "spotify-album-$slot-${album.id}" }) { album ->
+        SpotifySearchKind.ALBUMS -> itemsIndexed(albums, key = { index, album ->
+            "spotify-album-${slot.name}-${album.id}-$index"
+        }) { index, album ->
             SpotifyAlbumRow(
                 album = album,
                 onPlay = { onPlay(album.uri) },
@@ -118,7 +129,9 @@ fun LazyListScope.spotifySearchSection(
             )
         }
 
-        SpotifySearchKind.PLAYLISTS -> items(state.playlists, key = { playlist -> "spotify-playlist-$slot-${playlist.id}" }) { playlist ->
+        SpotifySearchKind.PLAYLISTS -> itemsIndexed(playlists, key = { index, playlist ->
+            "spotify-playlist-${slot.name}-${playlist.id}-$index"
+        }) { index, playlist ->
             SpotifyPlaylistRow(
                 playlist = playlist,
                 onPlay = { onPlay(playlist.uri) },
@@ -128,7 +141,7 @@ fun LazyListScope.spotifySearchSection(
     }
 
     if (items > 0 && !state.exhausted) {
-        item(key = "spotify-more-$slot-$kind") {
+        item(key = "spotify-more-${slot.name}-$kind") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (state.loadingMore) {
                     LoadingIndicator(Modifier.padding(16.dp).size(24.dp))

@@ -45,8 +45,8 @@ fun SpotifyLibraryStateHolder(
             return@LaunchedEffect
         }
         try {
-            val tracks = spotifyApi.savedTracks()
-            val playlists = spotifyApi.playlists()
+            val tracks = spotifyApi.savedTracks().distinctBy { it.id }
+            val playlists = spotifyApi.playlists().distinctBy { it.uri }
             state.value = SpotifyLibraryState(tracks = tracks, playlists = playlists)
         } catch (e: com.ivor.ivormusic.data.spotify.SpotifyApiException) {
             state.value = SpotifyLibraryState(failure = e.failure)

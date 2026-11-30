@@ -1418,12 +1418,12 @@ fun AllSongsList(
 
         item {
             this@LazyColumn.SpotifyLibraryBlock(
-                slot = "TOP",
+                slot = SpotifyBlockSlot.TOP,
             )
         }
         item {
             this@LazyColumn.SpotifyLibraryBlock(
-                slot = "BOTTOM",
+                slot = SpotifyBlockSlot.BOTTOM,
             )
         }
 

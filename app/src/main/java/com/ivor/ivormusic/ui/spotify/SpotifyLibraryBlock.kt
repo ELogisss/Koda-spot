@@ -2,7 +2,7 @@ package com.ivor.ivormusic.ui.spotify
 
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +35,7 @@ import com.ivor.ivormusic.data.spotify.SpotifyWebApi
 
 @Composable
 fun LazyListScope.SpotifyLibraryBlock(
-    slot: String,
+    slot: SpotifyBlockSlot,
     onRetry: () -> Unit = {},
     onOpenPlaylist: (SpotifyPlaylistItem) -> Unit = {},
     onOpen: (String) -> Unit = {},
@@ -46,8 +46,8 @@ fun LazyListScope.SpotifyLibraryBlock(
     val playbackMode = playbackModeStore.mode.collectAsState().value
 
     val shouldDraw = when {
-        slot == "TOP" && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
-        slot == "BOTTOM" && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
+        slot == SpotifyBlockSlot.TOP && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
+        slot == SpotifyBlockSlot.BOTTOM && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
         else -> false
     }
     if (!shouldDraw) return
@@ -69,8 +69,8 @@ fun LazyListScope.SpotifyLibraryBlock(
         if (spotifyLibraryLoaded) return@LaunchedEffect
         spotifyLibraryState = spotifyLibraryState.copy(loading = true, failure = null)
         try {
-            val tracks = spotifyApi.savedTracks()
-            val playlists = spotifyApi.playlists()
+            val tracks = spotifyApi.savedTracks().distinctBy { it.id }
+            val playlists = spotifyApi.playlists().distinctBy { it.uri }
             spotifyLibraryState = SpotifyLibraryState(tracks = tracks, playlists = playlists)
             spotifyLibraryLoaded = true
         } catch (e: SpotifyApiException) {
@@ -135,7 +135,9 @@ fun LazyListScope.SpotifyLibraryBlock(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
-        items(spotifyLibraryState.playlists, key = { playlist -> "spotify-library-playlist-$slot-${playlist.uri}" }) { playlist ->
+        itemsIndexed(spotifyLibraryState.playlists, key = { index, playlist ->
+            "spotify-library-playlist-${slot.name}-${playlist.uri}-$index"
+        }) { index, playlist ->
             SpotifyPlaylistRow(
                 playlist = playlist,
                 onPlay = {

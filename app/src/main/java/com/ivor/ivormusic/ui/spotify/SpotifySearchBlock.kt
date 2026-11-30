@@ -37,7 +37,7 @@ import com.ivor.ivormusic.data.spotify.SpotifyWebApi
  */
 @Composable
 fun LazyListScope.SpotifySearchBlock(
-    slot: String,
+    slot: SpotifyBlockSlot,
     query: String,
     kind: SpotifySearchKind,
 ) {
@@ -46,8 +46,8 @@ fun LazyListScope.SpotifySearchBlock(
     val playbackMode by playbackModeStore.mode.collectAsState()
 
     val shouldDraw = when {
-        slot == "TOP" && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
-        slot == "BOTTOM" && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
+        slot == SpotifyBlockSlot.TOP && playbackMode == SpotifyPlaybackMode.SPOTIFY_PREFERRED -> true
+        slot == SpotifyBlockSlot.BOTTOM && playbackMode == SpotifyPlaybackMode.YOUTUBE_MUSIC -> true
         else -> false
     }
     if (!shouldDraw) return
@@ -74,9 +74,9 @@ fun LazyListScope.SpotifySearchBlock(
             val results = spotifyApi.search(query)
             spotifySearchState = SpotifySearchState(
                 query = query,
-                tracks = results.tracks,
-                albums = results.albums,
-                playlists = results.playlists,
+                tracks = results.tracks.distinctBy { it.id },
+                albums = results.albums.distinctBy { it.id },
+                playlists = results.playlists.distinctBy { it.id },
             )
         } catch (e: SpotifyApiException) {
             spotifySearchState = spotifySearchState.copy(
@@ -103,9 +103,9 @@ fun LazyListScope.SpotifySearchBlock(
                 val results = spotifyApi.search(query, offset = nextOffset)
                 spotifySearchState = SpotifySearchState(
                     query = query,
-                    tracks = spotifySearchState.tracks + results.tracks,
-                    albums = spotifySearchState.albums + results.albums,
-                    playlists = spotifySearchState.playlists + results.playlists,
+                    tracks = (spotifySearchState.tracks + results.tracks).distinctBy { it.id },
+                    albums = (spotifySearchState.albums + results.albums).distinctBy { it.id },
+                    playlists = (spotifySearchState.playlists + results.playlists).distinctBy { it.id },
                     offset = nextOffset,
                     exhausted = results.tracks.isEmpty(),
                 )
