@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,12 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.ivor.ivormusic.R
 import com.ivor.ivormusic.data.Song
 import com.ivor.ivormusic.data.spotify.SpotifyAlbumItem
@@ -56,11 +57,9 @@ import com.ivor.ivormusic.data.spotify.spotifyTrackId
  * [slot] is included in every key so that TOP and BOTTOM blocks never collide
  * when both are composed in the same LazyColumn (only one draws at a time, but
  * Compose keys must still be unique across the whole column).
- *
- * The block is emitted into the caller's `LazyListScope` so it scrolls with
- * the results it belongs to.
  */
-fun LazyListScope.spotifySearchSection(
+@Composable
+fun spotifySearchSection(
     slot: SpotifyBlockSlot,
     state: SpotifySearchState,
     kind: SpotifySearchKind,
@@ -81,74 +80,97 @@ fun LazyListScope.spotifySearchSection(
         SpotifySearchKind.PLAYLISTS -> playlists.size
     }
 
-    item(key = "spotify-header-${slot.name}-$kind") {
-        SpotifySectionHeader(
-            title = stringResource(R.string.spotify_source_title),
-            count = items.takeIf { it > 0 },
-            showQueueNote = true,
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SpotifyMark(Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.spotify_source_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (items > 0) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.spotify_results_count, items),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    // Attribution: the guidelines require a link back and the mark, and the
+    // sentence is the link's visible label.
+    Text(
+        stringResource(R.string.spotify_attribution),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (items > 0) {
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(R.string.spotify_queue_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
     when {
-        state.loading && items == 0 -> item(key = "spotify-loading-${slot.name}-$kind") {
-            SpotifyLoadingRow()
-        }
+        state.loading && items == 0 -> SpotifyLoadingRow()
 
-        state.failure != null && items == 0 -> item(key = "spotify-error-${slot.name}-$kind") {
-            SpotifyFailureRow(failure = state.failure)
-        }
+        state.failure != null && items == 0 -> SpotifyFailureRow(failure = state.failure)
 
-        items == 0 && state.query.isNotBlank() -> item(key = "spotify-empty-${slot.name}-$kind") {
-            Text(
-                stringResource(R.string.spotify_search_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-        }
+        items == 0 && state.query.isNotBlank() -> Text(
+            stringResource(R.string.spotify_search_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
     }
 
     when (kind) {
-        SpotifySearchKind.TRACKS -> itemsIndexed(tracks, key = { index, song ->
-            "spotify-track-${slot.name}-${song.id}-$index"
-        }) { index, song ->
-            SpotifyTrackRow(
-                song = song,
-                onPlay = { onPlay(song.id) },
-                onOpen = { onOpen("https://open.spotify.com/track/${song.id.spotifyTrackId()}") },
-            )
+        SpotifySearchKind.TRACKS -> Column {
+            tracks.forEach { song ->
+                SpotifyTrackRow(
+                    song = song,
+                    onPlay = { onPlay(song.id) },
+                    onOpen = { onOpen("https://open.spotify.com/track/${song.id.spotifyTrackId()}") },
+                )
+            }
         }
 
-        SpotifySearchKind.ALBUMS -> itemsIndexed(albums, key = { index, album ->
-            "spotify-album-${slot.name}-${album.id}-$index"
-        }) { index, album ->
-            SpotifyAlbumRow(
-                album = album,
-                onPlay = { onPlay(album.uri) },
-                onOpen = { onOpen(album.webUrl) },
-            )
+        SpotifySearchKind.ALBUMS -> Column {
+            albums.forEach { album ->
+                SpotifyAlbumRow(
+                    album = album,
+                    onPlay = { onPlay(album.uri) },
+                    onOpen = { onOpen(album.webUrl) },
+                )
+            }
         }
 
-        SpotifySearchKind.PLAYLISTS -> itemsIndexed(playlists, key = { index, playlist ->
-            "spotify-playlist-${slot.name}-${playlist.id}-$index"
-        }) { index, playlist ->
-            SpotifyPlaylistRow(
-                playlist = playlist,
-                onPlay = { onPlay(playlist.uri) },
-                onOpen = { onOpen(playlist.webUrl) },
-            )
+        SpotifySearchKind.PLAYLISTS -> Column {
+            playlists.forEach { playlist ->
+                SpotifyPlaylistRow(
+                    playlist = playlist,
+                    onPlay = { onPlay(playlist.uri) },
+                    onOpen = { onOpen(playlist.webUrl) },
+                )
+            }
         }
     }
 
     if (items > 0 && !state.exhausted) {
-        item(key = "spotify-more-${slot.name}-$kind") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (state.loadingMore) {
-                    LoadingIndicator(Modifier.padding(16.dp).size(24.dp))
-                } else {
-                    TextButton(onClick = onLoadMore) {
-                        Text(stringResource(R.string.spotify_show_more))
-                    }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (state.loadingMore) {
+                LoadingIndicator(Modifier.padding(16.dp).size(24.dp))
+            } else {
+                TextButton(onClick = onLoadMore) {
+                    Text(stringResource(R.string.spotify_show_more))
                 }
             }
         }
@@ -291,8 +313,13 @@ private fun SpotifyRow(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 if (!artwork.isNullOrBlank()) {
+                    val density = LocalDensity.current
+                    val imagePx = with(density) { 56.dp.toPx().toInt() }
                     AsyncImage(
-                        model = artwork,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(artwork)
+                            .size(imagePx)
+                            .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),

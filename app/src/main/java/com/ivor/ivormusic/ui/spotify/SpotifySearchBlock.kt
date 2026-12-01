@@ -3,7 +3,6 @@ package com.ivor.ivormusic.ui.spotify
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,7 +35,7 @@ import com.ivor.ivormusic.data.spotify.SpotifyWebApi
  * el query y el slot, sin lambdas.
  */
 @Composable
-fun LazyListScope.SpotifySearchBlock(
+fun SpotifySearchBlock(
     slot: SpotifyBlockSlot,
     query: String,
     kind: SpotifySearchKind,

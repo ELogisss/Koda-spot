@@ -1505,7 +1505,7 @@ fun SearchScreen(
             }
 
             item {
-                this@LazyColumn.SpotifySearchBlock(
+                SpotifySearchBlock(
                     slot = SpotifyBlockSlot.TOP,
                     query = query,
                     kind = when (selectedCategory) {
@@ -1516,7 +1516,7 @@ fun SearchScreen(
                 )
             }
             item {
-                this@LazyColumn.SpotifySearchBlock(
+                SpotifySearchBlock(
                     slot = SpotifyBlockSlot.BOTTOM,
                     query = query,
                     kind = when (selectedCategory) {
